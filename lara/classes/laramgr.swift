@@ -100,6 +100,10 @@ final class laramgr: ObservableObject {
     static let monofontpath = "/System/Library/Fonts/Core/SFUIMono.ttf"
     init() {}
 
+    private var terminusSupported: Bool {
+        FFTerminusCurrentDeviceSupported()
+    }
+
     struct AppInfo {
         let executable: String
         let displayName: String
@@ -116,6 +120,38 @@ final class laramgr: ObservableObject {
         dsattempted = true
         dsprogress = 0.0
         log = ""
+
+        if terminusSupported {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let result = FFTerminusPrepare { line in
+                    DispatchQueue.main.async {
+                        laramgr.shared.logmsg("(terminus) \(line)")
+                    }
+                }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.dsrunning = false
+                    let success = result == 0 && FFTerminusIsActive()
+                    if success {
+                        self.dsready = true
+                        self.hasOffsets = true
+                        self.vfsready = true
+                        self.sbxready = true
+                        self.kernbase = FFTerminusKernelBase()
+                        self.kernslide = FFTerminusKernelSlide()
+                        self.logmsg("\n(terminus) access ready!\n")
+                        self.logmsg(String(format: "(terminus) kernel_base:  0x%llx", self.kernbase))
+                        self.logmsg(String(format: "(terminus) kernel_slide: 0x%llx\n", self.kernslide))
+                    } else {
+                        self.dsfailed = true
+                        self.logmsg("\n(terminus) access failed: \(FFTerminusLastError())\n")
+                    }
+                    self.dsprogress = 1.0
+                    completion?(success)
+                }
+            }
+            return
+        }
         
         ds_set_log_callback { messageCStr in
             guard let messageCStr else { return }
@@ -204,6 +240,11 @@ final class laramgr: ObservableObject {
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {
+        if FFTerminusIsActive() {
+            vfsready = true
+            completion?(true)
+            return
+        }
         guard dsready, hasOffsets, !vfsrunning else { return }
         vfs_setlogcallback(laramgr.vfslogcallback)
         vfs_setprogresscallback { progress in
@@ -236,6 +277,11 @@ final class laramgr: ObservableObject {
     }
     
     func sbxescape(completion: ((Bool) -> Void)? = nil) {
+        if FFTerminusIsActive() {
+            sbxready = true
+            completion?(true)
+            return
+        }
         guard dsready, hasOffsets, !sbxrunning else { return }
         sbxattempted = true
         sbxfailed = false
@@ -330,14 +376,22 @@ final class laramgr: ObservableObject {
     
     func vfsoverwritefromlocalpath(target: String, source: String) -> Bool {
         print("(vfs) target \(source) -> \(target)")
-        
-        guard vfsready else {
-            print("(vfs) not ready")
-            return false
-        }
-        
+
         guard FileManager.default.fileExists(atPath: source) else {
             print("(vfs) source file not found: \(source)")
+            return false
+        }
+
+        // Terminus uses the Filza-style fileproc/fileglob overwrite primitive,
+        // without requiring the legacy VFS initializer or its g_ready flag.
+        if FFTerminusIsActive() {
+            let r = apfs_overwrite_system_file(target, source)
+            print("(terminus) apfs_overwrite_system_file returned: \(r)")
+            return r == 0
+        }
+
+        guard vfsready else {
+            print("(vfs) not ready")
             return false
         }
         

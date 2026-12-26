@@ -89,6 +89,8 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				Terminus/libgrabkernel2/LICENSE,
+				Terminus/partial/LICENSE,
 			);
 			target = CC1C8B382F71DF9C00206982 /* lara */;
 		};
@@ -517,6 +519,11 @@
 					"$(inherited)",
 					"$(SRCROOT)/lara",
 					"$(SRCROOT)/lara/kexploit",
+					"$(SRCROOT)/lara/Terminus/krw",
+					"$(SRCROOT)/lara/Terminus/kaslr",
+					"$(SRCROOT)/lara/Terminus/kpf",
+					"$(SRCROOT)/lara/Terminus/libgrabkernel2/include",
+					"$(SRCROOT)/lara/Terminus/partial/include",
 				);
 				INFOPLIST_FILE = lara/Info.plist;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -535,6 +542,12 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/lara/lib",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lcompression",
+					"-lz",
+				);
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DISABLE_REMOTECALL $(inherited)";
 				MARKETING_VERSION = 0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.roooot.lara;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -569,6 +582,11 @@
 					"$(inherited)",
 					"$(SRCROOT)/lara",
 					"$(SRCROOT)/lara/kexploit",
+					"$(SRCROOT)/lara/Terminus/krw",
+					"$(SRCROOT)/lara/Terminus/kaslr",
+					"$(SRCROOT)/lara/Terminus/kpf",
+					"$(SRCROOT)/lara/Terminus/libgrabkernel2/include",
+					"$(SRCROOT)/lara/Terminus/partial/include",
 				);
 				INFOPLIST_FILE = lara/Info.plist;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -587,6 +605,12 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/lara/lib",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lcompression",
+					"-lz",
+				);
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DISABLE_REMOTECALL $(inherited)";
 				MARKETING_VERSION = 0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.roooot.lara;
 				PRODUCT_NAME = "$(TARGET_NAME)";

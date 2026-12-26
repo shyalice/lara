@@ -31,22 +31,25 @@ func hasmie() -> Bool {
 
 func isunsupported() -> Bool {
     let v = ProcessInfo.processInfo.operatingSystemVersion
+    let terminus = FFTerminusCurrentDeviceSupported()
     
-    if v.majorVersion < 16 {
-        return true
-    }
-    
-    if v.majorVersion > 26 {
-        return true
-    }
-    
-    if v.majorVersion == 26 {
-        if v.minorVersion > 0 { return true }
-        if v.minorVersion == 0 && v.patchVersion > 1 { return true }
-    }
-    
-    if hasmie() {
-        return true
+    if !terminus {
+        if v.majorVersion < 16 {
+            return true
+        }
+
+        if v.majorVersion > 26 {
+            return true
+        }
+
+        if v.majorVersion == 26 {
+            if v.minorVersion > 0 { return true }
+            if v.minorVersion == 0 && v.patchVersion > 1 { return true }
+        }
+
+        if hasmie() {
+            return true
+        }
     }
     
     if isdebugged() {

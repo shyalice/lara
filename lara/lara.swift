@@ -97,12 +97,14 @@ struct lara: App {
             }
             .onAppear {
                 if !isunsupported() {
-                    init_offsets()
-                    offsets_init()
                     iconthememgr.startPendingFixupIfPossible()
-                    // beautiful name root
-                    // thanks
-                    mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
+                    if FFTerminusCurrentDeviceSupported() {
+                        mgr.hasOffsets = true
+                    } else {
+                        init_offsets()
+                        offsets_init()
+                        mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
+                    }
                 } else {
                     Alertinator.shared.alert(title: "This device is not supported!", body: "We apologize, but this device is currently not supported by Lara. Possible reasons: \n- You are on an unsupported iOS version (Supported: iOS 16.0 - iOS 18.7.1, iOS 26.0 - iOS 26.0.1) \n- Your device has MIE (A19+ or M5+) \n- A debugger is attached.", actionLabel: "Exit App", action: { exitinator() })
                 }
@@ -132,6 +134,9 @@ struct lara: App {
     }
 
     private func handlebg() {
+        #if DISABLE_REMOTECALL
+        return
+        #else
         guard mgr.rcready else { return }
         let keepSpringBoardRemoteCallAlive = UserDefaults.standard.bool(forKey: "keepSpringBoardRemoteCallAliveIOS16")
         if isIOS16() && keepSpringBoardRemoteCallAlive {
@@ -147,6 +152,7 @@ struct lara: App {
         mgr.rcdestroy {
             self.endbgtask(&bgTask)
         }
+        #endif
     }
 
     private func endbgtask(_ task: inout UIBackgroundTaskIdentifier) {

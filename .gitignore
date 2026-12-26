@@ -2,3 +2,6 @@ Resources/*
 xcuserdata/
 *.xcuserstate
 .DS_Store
+build/
+*.ipa
+*.xcarchive
