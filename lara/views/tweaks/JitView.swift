@@ -166,50 +166,55 @@ struct JitView: View {
     }
 
     private func enablejit(bundleID: String) {
+        #if DISABLE_REMOTECALL
+        globallogger.log("(jit) RemoteCall disabled")
+        return
+        #else
         guard enablingbid == nil else { return }
         guard mgr.dsready else {
-	            globallogger.log("kernel r/w not ready")
-	            return
-	        }
+			globallogger.log("kernel r/w not ready")
+			return
+		}
 
-	        enablingbid = bundleID
-	        globallogger.log("(jit) enabling for \(bundleID)...")
+		enablingbid = bundleID
+		globallogger.log("(jit) enabling for \(bundleID)...")
 
-	        let runenable: () -> Void = {
-				guard let sbProc = mgr.sbProc else {
-					globallogger.log("(jit) error: sbProc is nil")
-					DispatchQueue.main.async { enablingbid = nil }
-					return
-				}
-
-				DispatchQueue.global(qos: .userInitiated).async {
-					let err: Int32 = bundleID.withCString { (cStr: UnsafePointer<Int8>) -> Int32 in
-						return enable_jit(sbProc, cStr)
-					}
-
-					DispatchQueue.main.async {
-						if err == 0 {
-							globallogger.log("(jit) enabled for \(bundleID)")
-						} else {
-							globallogger.log("(jit) error enabling for \(bundleID)!")
-						}
-						enablingbid = nil
-					}
-				}
+		let runenable: () -> Void = {
+			guard let sbProc = mgr.sbProc else {
+				globallogger.log("(jit) error: sbProc is nil")
+				DispatchQueue.main.async { enablingbid = nil }
+				return
 			}
 
-	        if mgr.rcrunning {
-	            runenable()
-	        } else {
-	            mgr.rcinit(process: "SpringBoard", migbypass: false) { success in
-	                if success {
-	                    runenable()
-	                } else {
-	                    globallogger.log("(jit) rcinit failed")
-	                    enablingbid = nil
-	                }
-	            }
-        }
+			DispatchQueue.global(qos: .userInitiated).async {
+				let err: Int32 = bundleID.withCString { (cStr: UnsafePointer<Int8>) -> Int32 in
+					return enable_jit(sbProc, cStr)
+				}
+
+				DispatchQueue.main.async {
+					if err == 0 {
+						globallogger.log("(jit) enabled for \(bundleID)")
+					} else {
+						globallogger.log("(jit) error enabling for \(bundleID)!")
+					}
+					enablingbid = nil
+				}
+			}
+		}
+
+		if mgr.rcrunning {
+			runenable()
+		} else {
+			mgr.rcinit(process: "SpringBoard", migbypass: false) { success in
+				if success {
+					runenable()
+				} else {
+					globallogger.log("(jit) rcinit failed")
+					enablingbid = nil
+				}
+			}
+		}
+        #endif
     }
         
     func addapp(atPath apppath: String, to apps: inout [proc]) {

@@ -155,16 +155,53 @@ struct SystemColor: View {
     @ObservedObject var mgr: laramgr
     @State private var entries: [entry] = []
     @State private var status = "Not loaded"
-    @State private var ogdata: Data?
     @State private var parsedentries: [carcolorentry] = []
-    
-    let syspath = "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories/DarkStandard.car"
+    @State private var originalDataByPath: [String: Data] = [:]
+    @State private var filter = ""
+
+    private let colorRoots = [
+        "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle",
+        "/System/Library/PrivateFrameworks/CoreUI.framework",
+        "/System/Library/PrivateFrameworks/SpringBoard.framework",
+        "/System/Library/PrivateFrameworks/SpringBoardHome.framework",
+        "/System/Library/PrivateFrameworks/SpringBoardUIServices.framework",
+        "/System/Library/PrivateFrameworks/CoverSheet.framework",
+        "/System/Library/PrivateFrameworks/ControlCenterUI.framework",
+        "/System/Library/Frameworks/UIKitCore.framework"
+    ]
+
+    private func candidateColorPaths() -> [String] {
+        let fm = FileManager.default
+        var paths = [
+            "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories/DarkStandard.car",
+            "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories/LightStandard.car",
+            "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories/Default.car",
+            "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/Assets.car",
+            "/System/Library/PrivateFrameworks/CoreUI.framework/Assets.car"
+        ]
+        for root in colorRoots where fm.fileExists(atPath: root) {
+            if let enumerator = fm.enumerator(atPath: root) {
+                for case let relative as String in enumerator {
+                    guard relative.lowercased().hasSuffix(".car") else { continue }
+                    paths.append((root as NSString).appendingPathComponent(relative))
+                }
+            }
+        }
+        return Array(NSOrderedSet(array: paths)) as? [String] ?? paths
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(entries.indices, id: \.self) { i in
+                    TextField("Search color or battery", text: $filter)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                Section {
+                    ForEach(entries.indices.filter { index in
+                        filter.isEmpty || entries[index].name.localizedCaseInsensitiveContains(filter)
+                    }, id: \.self) { i in
                         let e = entries[i]
                         
                         HStack {
@@ -248,70 +285,73 @@ struct SystemColor: View {
     }
 
     func load() {
-        let path = syspath
-        let url = URL(fileURLWithPath: path)
-
-        do {
-            let data = try Data(contentsOf: url)
-            ogdata = data
-
-            let parsed = try carparser.parse(data)
-            parsedentries = parsed
-
-            entries = parsed.map {
-                entry(
-                    name: $0.name,
-                    ogr: $0.ogr,
-                    ogg: $0.ogg,
-                    ogb: $0.ogb,
-                    oga: $0.oga,
-                    r: $0.ogr,
-                    g: $0.ogg,
-                    b: $0.ogb,
-                    a: $0.oga
-                )
+        var valid: [(String, Data, [carcolorentry])] = []
+        for path in candidateColorPaths() {
+            do {
+                let data = try Data(contentsOf: URL(fileURLWithPath: path))
+                let parsed = try carparser.parse(data)
+                guard !parsed.isEmpty else { continue }
+                valid.append((path, data, parsed))
+            } catch {
+                continue
             }
-
-            status = "Loaded \(entries.count) colors"
-
-        } catch {
-            status = "Failed: \(error.localizedDescription)"
-            print(error)
         }
+
+        guard !valid.isEmpty else {
+            status = "Failed: no compatible CoreUI color catalog found"
+            return
+        }
+
+        originalDataByPath = Dictionary(uniqueKeysWithValues: valid.map { ($0.0, $0.1) })
+        // Battery/status-bar colors can live outside the main CoreUI catalog.
+        var merged: [String: carcolorentry] = [:]
+        for (_, _, colors) in valid {
+            for color in colors where merged[color.name] == nil {
+                merged[color.name] = color
+            }
+        }
+        let allColors = merged.values.sorted { $0.name < $1.name }
+        parsedentries = allColors
+        entries = allColors.map {
+            entry(name: $0.name, ogr: $0.ogr, ogg: $0.ogg, ogb: $0.ogb, oga: $0.oga,
+                  r: $0.ogr, g: $0.ogg, b: $0.ogb, a: $0.oga)
+        }
+        status = "Loaded \(entries.count) colors from \(valid.count) catalog(s)"
     }
 
     func apply() {
-        guard var original = ogdata else {
+        guard !originalDataByPath.isEmpty else {
             status = "No original data"
             return
         }
 
-        for i in 0..<parsedentries.count {
-            parsedentries[i].r = entries[i].r
-            parsedentries[i].g = entries[i].g
-            parsedentries[i].b = entries[i].b
-            parsedentries[i].a = entries[i].a
+        var patched = 0
+        var errors: [String] = []
+        for (path, data) in originalDataByPath {
+            do {
+                var output = data
+                let catalogEntries = try carparser.parse(data)
+                let edited = Dictionary(uniqueKeysWithValues: entries.map { ($0.name, $0) })
+                for color in catalogEntries {
+                    guard let value = edited[color.name] else { continue }
+                    output[color.coloroff] = value.b
+                    output[color.coloroff + 1] = value.g
+                    output[color.coloroff + 2] = value.r
+                    output[color.coloroff + 3] = value.a
+                }
+
+                let tmp = NSTemporaryDirectory() + "patched_\(UUID().uuidString).car"
+                try output.write(to: URL(fileURLWithPath: tmp))
+                let result = mgr.lara_overwritefile(target: path, source: tmp)
+                try? FileManager.default.removeItem(atPath: tmp)
+                if result.ok { patched += 1 } else { errors.append(result.message) }
+            } catch {
+                errors.append("\((path as NSString).lastPathComponent): \(error.localizedDescription)")
+            }
         }
-
-        for e in parsedentries {
-            original[e.coloroff]     = e.b
-            original[e.coloroff + 1] = e.g
-            original[e.coloroff + 2] = e.r
-            original[e.coloroff + 3] = e.a
-        }
-
-        let tmp = NSTemporaryDirectory() + "patched.car"
-        do {
-            try original.write(to: URL(fileURLWithPath: tmp))
-        } catch {
-            status = "Temp write failed: \(error.localizedDescription)"
-            return
-        }
-
-        let res = mgr.lara_overwritefile(target: syspath, source: tmp)
-        status = res.ok ? "Patched!" : "Failed: \(res.message)"
-
-        try? FileManager.default.removeItem(atPath: tmp)
+        status = errors.isEmpty
+            ? "Patched \(patched) color catalog(s)"
+            : "Patched \(patched), failed \(errors.count): \(errors.first ?? "unknown")"
     }
     
     func clamptouint8(_ value: CGFloat) -> UInt8 {

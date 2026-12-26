@@ -59,14 +59,21 @@ struct SettingsView: View {
                 }
                 
                 Section(header: HeaderLabel(text: "Exploit", icon: "ant")) {
-                    Picker("", selection: $selectedMethod) {
-                        ForEach(method.allCases, id: \.self) { method in
-                            Text(method.rawValue).tag(method)
+                    if FFTerminusCurrentDeviceSupported() {
+                        LabeledContent("Backend") {
+                            Text("Terminus")
+                                .foregroundStyle(.secondary)
                         }
+                    } else {
+                        Picker("", selection: $selectedMethod) {
+                            ForEach(method.allCases, id: \.self) { method in
+                                Text(method.rawValue).tag(method)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        NavigationLink("Modify Offsets", destination: OffsetManagementView())
                     }
-                    .pickerStyle(.segmented)
-                    
-                    NavigationLink("Modify Offsets", destination: OffsetManagementView())
                 }
                 
                 // kernelcache

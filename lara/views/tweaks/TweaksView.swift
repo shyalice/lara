@@ -15,8 +15,10 @@ struct TweaksView: View {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "SpringBoard", icon: "house")) {
+                    #if !DISABLE_REMOTECALL
                     NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
                         .disabled(!mgr.rcready)
+                    #endif
                     NavigationLink("Liquid Glass", destination: LiquidGlassView())
                         .disabled(!mgr.vfsready)
                     NavigationLink("SpringBoard Customizer", destination: SpringBoardView(mgr: mgr))

@@ -22,13 +22,28 @@ enum styletarget: String, CaseIterable {
     case standard = "Standard"
     case mono = "Mono"
     case italic = "Italic"
+    case lockscreen = "Lock Screen Clock"
+    case keyboard = "Keyboard"
 
     var path: String {
         switch self {
             case .standard: return laramgr.fontpath
             case .mono: return laramgr.monofontpath
             case .italic: return laramgr.italicfontpath
+            case .lockscreen: return "/System/Library/Fonts/Core/ADTNumeric.ttc"
+            case .keyboard:
+                let candidates = [
+                    "/System/Library/Fonts/Core/Keycaps.ttc",
+                    "/System/Library/Fonts/Cache/Keycaps.ttc"
+                ]
+                return candidates.first {
+                    FileManager.default.fileExists(atPath: $0)
+                } ?? candidates[0]
         }
+    }
+
+    var available: Bool {
+        FileManager.default.fileExists(atPath: path)
     }
 }
 
@@ -97,20 +112,45 @@ struct FontPicker: View {
                     .pickerStyle(.segmented)
                     .padding(.vertical, 5)
 
+                    if !selectedTarget.available {
+                        Label("Target font is not present on this iOS build", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+
+                    Button {
+                        saveTarget(selectedTarget)
+                    } label: {
+                        Label("Save current font", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(!selectedTarget.available)
+
                     if !customfonts.isEmpty {
                         ForEach(customfonts) { font in
-                            Button {
-                                if !FileManager.default.fileExists(atPath: font.path) {
-                                    mgr.logmsg("custom font missing: \(font.name)")
-                                    customfonts.removeAll { $0.name == font.name }
-                                    save(customfonts)
-                                    return
+                            HStack {
+                                Button {
+                                    if !FileManager.default.fileExists(atPath: font.path) {
+                                        mgr.logmsg("custom font missing: \(font.name)")
+                                        customfonts.removeAll { $0.name == font.name }
+                                        save(customfonts)
+                                        return
+                                    }
+                                    let success = mgr.vfsoverwritefromlocalpath(target: selectedTarget.path, source: font.path)
+                                    success ? mgr.logmsg("font changed to \(font.name)") : mgr.logmsg("failed to change font")
+                                } label: {
+                                    Text(font.name)
+                                        .font(viewfontfile(path: font.path, size: 17))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                let success = mgr.vfsoverwritefromlocalpath(target: selectedTarget.path, source: font.path)
-                                success ? mgr.logmsg("font changed to \(font.name)") : mgr.logmsg("failed to change font")
-                            } label: {
-                                Text(font.name)
-                                    .font(viewfontfile(path: font.path, size: 17))
+                                .disabled(!selectedTarget.available)
+
+                                ShareLink(
+                                    item: URL(fileURLWithPath: font.path),
+                                    preview: SharePreview(font.name)
+                                ) {
+                                    Image(systemName: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.borderless)
                             }
                         }
                     }
@@ -183,6 +223,39 @@ struct FontPicker: View {
 
         } catch {
             print("font import failed:", error)
+        }
+    }
+
+    private func saveTarget(_ target: styletarget) {
+        guard target.available else {
+            mgr.logmsg("font target missing: \(target.path)")
+            return
+        }
+
+        do {
+            let data = try Data(contentsOf: URL(fileURLWithPath: target.path))
+            let documents = FileManager.default.urls(
+                for: .documentDirectory, in: .userDomainMask
+            )[0]
+            let backupDir = documents.appendingPathComponent("FontBackups", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: backupDir, withIntermediateDirectories: true
+            )
+
+            let safeName = target.rawValue
+                .replacingOccurrences(of: " ", with: "_")
+                .replacingOccurrences(of: "/", with: "_")
+            let ext = URL(fileURLWithPath: target.path).pathExtension
+            let destination = backupDir.appendingPathComponent("\(safeName).\(ext)")
+            try data.write(to: destination, options: .atomic)
+
+            let saved = importedfont(name: "Backup — \(target.rawValue)", path: destination.path)
+            customfonts.removeAll { $0.name == saved.name }
+            customfonts.append(saved)
+            save(customfonts)
+            mgr.logmsg("saved \(target.rawValue) to FontBackups")
+        } catch {
+            mgr.logmsg("failed to save \(target.rawValue): \(error.localizedDescription)")
         }
     }
 

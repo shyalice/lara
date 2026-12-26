@@ -1,3 +1,4 @@
+#if !DISABLE_REMOTECALL
 //
 //  RemoteView.swift
 //  lara
@@ -657,3 +658,4 @@ struct RemoteView: View {
         return value
     }
 }
+#endif

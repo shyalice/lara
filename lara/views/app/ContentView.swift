@@ -17,6 +17,10 @@ struct ContentView: View {
     
     @State private var showSettings: Bool = false
     @State private var dlingkcache: Bool = false
+
+    private var terminusMode: Bool {
+        FFTerminusCurrentDeviceSupported()
+    }
     
     init() {
         globallogger.capture()
@@ -75,14 +79,28 @@ struct ContentView: View {
                     Image(systemName: "xmark.circle")
                 }
             }) {
-                Button("Run Exploit", action: {
-                    offsets_init()
+                Button(terminusMode ? "Run Terminus" : "Run Exploit", action: {
+                    if !terminusMode {
+                        offsets_init()
+                    }
                     mgr.run()
                 })
                 .disabled(mgr.dsready || mgr.dsrunning || isdebugged())
             }
             
-            if !mgr.hasOffsets {
+            if terminusMode {
+                LabeledContent {
+                    if mgr.dsready {
+                        Image(systemName: "checkmark.circle")
+                    } else if mgr.dsrunning {
+                        ProgressView()
+                    } else if mgr.dsattempted && mgr.dsfailed {
+                        Image(systemName: "xmark.circle")
+                    }
+                } label: {
+                    Text("Terminus")
+                }
+            } else if !mgr.hasOffsets {
                 Button {
                     guard !dlingkcache else { return }
                     dlingkcache = true
